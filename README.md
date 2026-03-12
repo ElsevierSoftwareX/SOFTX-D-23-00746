@@ -1,103 +1,91 @@
-# ADM1jl
- A Julia implementation of the Anaerobic Digestion Model 1 (ADM1).
+# ADM1jl Web GUI
 
- Authors:
-  - Courtney Allen (University of Guelph) callen15@uoguelph.ca
-  - Alexandra Mazanko (University of Guelph) amazanko@uoguelph.ca
+Interactive web interface for the [ADM1jl](https://github.com/CourtA96/ADM1jl) Julia package.
 
-# Documentation
+## Stack
 
-The following outlines the basic installation and usage of the code. The complete documentation can be found at [https://courta96.github.io/ADM1jl/](https://courta96.github.io/ADM1jl/)
+| Component | Technology |
+|-----------|-----------|
+| **ODE Solver** | ADM1jl + OrdinaryDiffEq.jl (Rodas4, Tsit5, TRBDF2…) |
+| **HTTP Server** | [Oxygen.jl](https://github.com/OxygenFramework/Oxygen.jl) (Flask-style Julia web framework) |
+| **Frontend** | Vanilla HTML/JS + Chart.js (served as static files by Julia) |
+| **API** | REST JSON over HTTP |
 
-## Getting started
+## Quick Start
 
-To solve ADM1 for a single tank reactor, just run `ADM1sol`. For multiple tanks running in parallel, use `multichamberSolution`
+```bash
+# 1. Clone / enter project
+cd adm1_project
 
+# 2. Install Julia dependencies (first time only)
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-### Installation
-
-To install `ADM1jl` open the Julia REPL and run the following:
-
-```
-julia> using Pkg
-julia> Pkg.add(url="https://github.com/CourtA96/ADM1jl")
-```
-
-OR enter the Pkg REPL by pressing ] and running:
-
-
-```
-add https://github.com/CourtA96/ADM1jl
+# 3. Start the server
+julia --project=. server.jl
 ```
 
-Then, to use the package, run
+Open **http://localhost:8080** in your browser.
+
+> ⚡ First run is slow (Julia JIT compilation). Subsequent runs are fast.
+
+## API Reference
+
+### `GET /health`
+Returns Julia version and ADM1jl status.
+
+### `GET /parameters`
+Returns the full default parameter set (BSM2 benchmark).
+
+### `POST /simulate`
+Run an ADM1 simulation.
+
+**Request body:**
+```json
+{
+  "t_end": 100,
+  "HRT": 20,
+  "solver": "Rodas4",
+  "n_reactors": 1,
+  "params": {
+    "k_m_ac": 8.0,
+    "K_S_ac": 0.15,
+    "k_hyd_ch": 10.0,
+    "T_op": 308.15
+  },
+  "influent": {
+    "X_pr": 20.0,
+    "X_li": 5.0,
+    "S_IN": 0.14
+  }
+}
+```
+
+**Response:** Full time-series JSON with all 29 state variables, gas flows, pH, VFA, steady-state summary.
+
+## GUI Features
+
+- **Dashboard** — Key metrics (CH₄, biogas, pH, VFA) + 4 live charts
+- **State Variables** — All 29 ADM1 state variables with initial/steady-state values
+- **Biogas** — Gas phase composition, cumulative CH₄, H₂ partial pressure  
+- **Process Flow** — ADM1 biochemical pathway diagram + substrate/inhibition charts
+- **Backend** — API documentation + live health check
+
+## Architecture
 
 ```
-julia> using ADM1jl
+Browser (HTML/JS)
+      │  POST /simulate  { params, influent, t_end, HRT, solver }
+      ▼
+Oxygen.jl HTTP Server  (server.jl, port 8080)
+      │  ADM1jl.run_adm1(influent, params, tspan; alg=Rodas4())
+      ▼
+OrdinaryDiffEq.jl ODE Solver
+      │  returns ODE solution (29 state variables × 200 time points)
+      ▼
+JSON response  →  Browser renders charts with Chart.js
 ```
 
+## References
 
-### Basic Usage
-
-Before beginning, make sure that the file `model_parameters.csv` is saved in your working directory. `model_parameters.csv` can be found on the github [here](https://github.com/CourtA96/ADM1jl/blob/main/model_parameters.csv). 
-
-`ADM1sol` takes the timespan, initial conditions, and inflow vector as inputs. The timespan is length 2 and type `Tuple{Float64}`. It specifies how the initial and final times of the simulation. The initial conditions and inflow vector both have type `Vector{Float64}` and length 35. To test this out, run the following code:
-
-```
-using ADM1jl
-
-u0 = initialConditions(); # assigns the default initial conditions to u0
-
-IV = inflowvector_definition(); # assigns the default inflow vector to IV
-
-tspan = (0.0,200.0); # the solution will be computed from t=0.0 to t=200.0
-
-sol, tSol = ADM1sol(tspan,u0,IV); # computes the solution  and saves it to sol, the time to solve is saved to tSol
-
-sol # the solution has two fields: sol.t contains the timesteps and sol.u contains the solution at each timestep
-
-tSol # this is the time ExampleSol took to solve the system
-
-```
-
-## State Variables and their Indices
-
-The follow table shows which state variable corresponds to each index.
-
-| Index | State Variable |
-| :---: | :------------: |
-| 1     | `S_su`         |
-| 2     | `S_aa`         |
-| 3     | `S_fa`         |
-| 4     | `S_va`         |
-| 5     | `S_bu`         |
-| 6     | `S_pr`         |
-| 7     | `S_ac`         |
-| 8     | `S_h2`         |
-| 9     | `S_ch4`        |
-| 10    | `S_IC`         |
-| 11    | `S_IN`         |
-| 12    | `S_I`          |
-| 13    | `X_xc`         |
-| 14    | `X_ch`         |
-| 15    | `X_pr`         |
-| 16    | `X_li`         |
-| 17    | `X_su`         |
-| 18    | `X_aa`         |
-| 19    | `X_fa`         |
-| 20    | `X_c4`         |
-| 21    | `X_pro`        |
-| 22    | `X_ac`         |
-| 23    | `X_h2`         |
-| 24    | `X_I`          |
-| 25    | `S_va_ion`     |
-| 26    | `S_bu_ion`     |
-| 27    | `S_pro_ion`    |
-| 28    | `S_ac_ion`     |
-| 29    | `S_hco3_ion`   |
-| 30    | `S_nh3`        |
-| 31    | `S_cat`        |
-| 32    | `S_an`         |
-| 33    | `S_gas_h2`     |
-| 34    | `S_gas_ch4`    |
-| 35    | `S_gas_co2`    |
+- Allen C, Mazanko A, Abdehagh N, Eberl HJ. *"A New ODE-Based Julia Implementation of the Anaerobic Digestion Model No. 1..."* Processes 2023; 11(7):1899. https://doi.org/10.3390/pr11071899
+- Batstone DJ et al. *"The IWA Anaerobic Digestion Model No 1 (ADM1)"* Water Sci. Technol. 2002; 45(10):65–73.
