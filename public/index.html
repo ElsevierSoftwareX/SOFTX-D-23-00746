@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADM1jl — Anaerobic Digestion Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;800&display=swap');
+  :root {
+    --bg:#0a0e1a;--surface:#111827;--surface2:#1a2235;--border:#1e2d45;
+    --accent:#00d4aa;--accent2:#3b82f6;--accent3:#f59e0b;--danger:#ef4444;
+    --text:#e2e8f0;--text-muted:#64748b;--text-dim:#94a3b8;
+    --glow:0 0 20px rgba(0,212,170,0.15);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+  body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,170,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,170,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+
+  /* ── Header ── */
+  header{position:relative;z-index:10;padding:16px 28px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:rgba(10,14,26,0.95);backdrop-filter:blur(12px)}
+  .logo{display:flex;align-items:center;gap:12px}
+  .logo-icon{width:40px;height:40px;background:linear-gradient(135deg,var(--accent),#007a60);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:var(--glow)}
+  .logo h1{font-size:1.2rem;font-weight:800;letter-spacing:-0.02em}
+  .logo span{font-family:'Space Mono',monospace;font-size:0.6rem;color:var(--accent);letter-spacing:0.15em;text-transform:uppercase;display:block}
+  .header-right{display:flex;align-items:center;gap:10px}
+  .conn-badge{font-family:'Space Mono',monospace;font-size:0.6rem;padding:4px 10px;border-radius:4px;border:1px solid;display:flex;align-items:center;gap:5px;transition:all 0.3s}
+  .conn-badge.connected{border-color:var(--accent);color:var(--accent)}
+  .conn-badge.disconnected{border-color:var(--danger);color:var(--danger)}
+  .conn-badge.checking{border-color:var(--text-muted);color:var(--text-muted)}
+  .conn-dot{width:5px;height:5px;border-radius:50%;background:currentColor}
+  .conn-dot.pulse{animation:pulse 1.5s infinite}
+
+  /* ── Layout ── */
+  .app{position:relative;z-index:1;display:grid;grid-template-columns:330px 1fr;height:calc(100vh - 61px)}
+  .sidebar{border-right:1px solid var(--border);overflow-y:auto;background:var(--surface);display:flex;flex-direction:column}
+  .sidebar::-webkit-scrollbar{width:3px}
+  .sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+  /* ── Sidebar sections ── */
+  .section{border-bottom:1px solid var(--border)}
+  .section-header{padding:12px 18px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;transition:background 0.15s}
+  .section-header:hover{background:var(--surface2)}
+  .section-title{display:flex;align-items:center;gap:7px;font-size:0.68rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim)}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+  .dot.b{background:var(--accent2)}.dot.a{background:var(--accent3)}.dot.r{background:var(--danger)}
+  .arrow{font-size:0.6rem;color:var(--text-muted);transition:transform 0.2s}
+  .arrow.open{transform:rotate(180deg)}
+  .section-body{padding:0 18px 14px;display:none}
+  .section-body.open{display:block}
+
+  /* ── Form ── */
+  .pg{margin-bottom:9px}
+  .pl{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px}
+  .pn{font-family:'Space Mono',monospace;font-size:0.68rem;color:var(--text-dim)}
+  .pu{font-family:'Space Mono',monospace;font-size:0.58rem;color:var(--text-muted);font-style:italic}
+  .pi{width:100%;padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:'Space Mono',monospace;font-size:0.72rem;outline:none;transition:border-color 0.15s}
+  .pi:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,212,170,0.08)}
+  .pr{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .rw{display:flex;align-items:center;gap:7px}
+  input[type=range]{flex:1;-webkit-appearance:none;height:3px;background:var(--border);border-radius:2px;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;background:var(--accent);cursor:pointer}
+  .rv{font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--accent);min-width:32px;text-align:right}
+  .sel{width:100%;padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:'Space Mono',monospace;font-size:0.68rem;outline:none;cursor:pointer}
+  .sel:focus{border-color:var(--accent)}
+  .algo-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+  .ap{padding:3px 9px;border:1px solid var(--border);border-radius:20px;font-family:'Space Mono',monospace;font-size:0.6rem;color:var(--text-muted);cursor:pointer;transition:all 0.15s}
+  .ap:hover{border-color:var(--accent);color:var(--accent)}
+  .ap.sel-p{border-color:var(--accent);color:var(--accent);background:rgba(0,212,170,0.07)}
+
+  /* ── Run button ── */
+  .run-section{padding:14px 18px;margin-top:auto}
+  .btn-run{width:100%;padding:11px;background:linear-gradient(135deg,var(--accent),#008a6e);border:none;border-radius:7px;color:#000;font-family:'Syne',sans-serif;font-size:0.82rem;font-weight:700;letter-spacing:0.04em;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:var(--glow)}
+  .btn-run:hover{transform:translateY(-1px);box-shadow:0 0 28px rgba(0,212,170,0.28)}
+  .btn-run:active{transform:translateY(0)}
+  .btn-run:disabled{background:var(--surface2);color:var(--text-muted);cursor:not-allowed;box-shadow:none;transform:none}
+  .spinner{width:13px;height:13px;border:2px solid rgba(0,0,0,0.25);border-top-color:#000;border-radius:50%;animation:spin 0.6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ── Error banner ── */
+  .error-banner{display:none;margin:0 18px 10px;padding:9px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:6px;font-family:'Space Mono',monospace;font-size:0.65rem;color:#f87171;line-height:1.5}
+
+  /* ── Main panel ── */
+  .main{display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+  .tabs{display:flex;gap:2px;padding:10px 22px 0;border-bottom:1px solid var(--border);background:var(--surface)}
+  .tab{padding:7px 16px;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s;text-transform:uppercase}
+  .tab:hover{color:var(--text-dim)}
+  .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+  .content{flex:1;overflow-y:auto;padding:20px;display:none}
+  .content.active{display:block}
+  .content::-webkit-scrollbar{width:3px}
+  .content::-webkit-scrollbar-thumb{background:var(--border)}
+
+  /* ── Welcome ── */
+  .welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;gap:14px}
+  .welcome-icon{font-size:3rem;opacity:0.25}
+  .welcome h2{font-size:1.3rem;font-weight:800;color:var(--text-dim)}
+  .welcome p{font-size:0.82rem;color:var(--text-muted);max-width:380px;line-height:1.6}
+  .welcome code{font-family:'Space Mono',monospace;background:var(--surface2);padding:2px 6px;border-radius:3px;font-size:0.72rem;color:var(--accent)}
+
+  /* ── Metrics ── */
+  .metrics-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+  .mc{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:12px 14px;position:relative;overflow:hidden;animation:fsu 0.35s ease forwards;opacity:0}
+  .mc::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+  .mc.g::before{background:var(--accent)}.mc.b::before{background:var(--accent2)}
+  .mc.a::before{background:var(--accent3)}.mc.r::before{background:var(--danger)}
+  .mc:nth-child(1){animation-delay:0.05s}.mc:nth-child(2){animation-delay:0.1s}
+  .mc:nth-child(3){animation-delay:0.15s}.mc:nth-child(4){animation-delay:0.2s}
+  @keyframes fsu{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+  .ml{font-size:0.6rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px}
+  .mv{font-family:'Space Mono',monospace;font-size:1.4rem;font-weight:700;line-height:1}
+  .ms{font-family:'Space Mono',monospace;font-size:0.58rem;color:var(--text-muted);margin-top:3px}
+
+  /* ── Charts ── */
+  .cg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .cc{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:14px;animation:fsu 0.35s ease forwards;opacity:0}
+  .cc:nth-child(1){animation-delay:0.22s}.cc:nth-child(2){animation-delay:0.27s}
+  .cc:nth-child(3){animation-delay:0.32s}.cc:nth-child(4){animation-delay:0.37s}
+  .cc.full{grid-column:1/-1}
+  .ct{font-size:0.64rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;gap:5px}
+  .ctd{width:4px;height:4px;border-radius:50%;background:var(--accent)}
+  .ctd.b{background:var(--accent2)}.ctd.a{background:var(--accent3)}
+  .ch{position:relative;height:190px}
+
+  /* ── Variables table ── */
+  .vt{width:100%;border-collapse:collapse;font-family:'Space Mono',monospace;font-size:0.68rem}
+  .vt th{text-align:left;padding:7px 10px;background:var(--surface2);color:var(--text-muted);font-size:0.58rem;letter-spacing:0.1em;text-transform:uppercase;border-bottom:1px solid var(--border)}
+  .vt td{padding:6px 10px;border-bottom:1px solid rgba(30,45,69,0.4);color:var(--text-dim);vertical-align:middle}
+  .vt tr:hover td{background:rgba(26,34,53,0.4)}
+  .vtg{display:inline-block;padding:1px 7px;border-radius:3px;font-size:0.6rem;font-weight:700}
+  .ts{background:rgba(0,212,170,0.1);color:var(--accent)}
+  .tx{background:rgba(59,130,246,0.1);color:var(--accent2)}
+  .tg{background:rgba(245,158,11,0.1);color:var(--accent3)}
+  .vg{color:var(--accent)}
+
+  /* ── Process flow ── */
+  .pflow{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:20px;margin-bottom:14px;overflow-x:auto}
+  .fdiag{display:flex;align-items:center;min-width:650px}
+  .fstep{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1}
+  .fbox{padding:7px 10px;border-radius:7px;font-size:0.62rem;font-weight:600;text-align:center;letter-spacing:0.03em;min-width:75px}
+  .fd{background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.3);color:#a78bfa}
+  .fh{background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.3);color:#60a5fa}
+  .fa{background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#fbbf24}
+  .fc{background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#34d399}
+  .fm{background:rgba(0,212,170,0.12);border:1px solid rgba(0,212,170,0.3);color:var(--accent)}
+  .flab{font-size:0.56rem;color:var(--text-muted);text-align:center}
+  .farr{color:var(--border);font-size:1rem;flex-shrink:0;padding-bottom:18px}
+
+  /* ── Status bar ── */
+  .sbar{padding:7px 22px;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px;background:var(--surface);font-family:'Space Mono',monospace;font-size:0.6rem;color:var(--text-muted)}
+  .si{display:flex;align-items:center;gap:5px}
+  .sd{width:4px;height:4px;border-radius:50%;background:var(--text-muted)}
+  .sd.green{background:var(--accent);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.35}}
+
+  /* ── Backend info box ── */
+  .info-box{background:rgba(0,212,170,0.04);border:1px solid rgba(0,212,170,0.15);border-radius:8px;padding:14px 16px;margin-bottom:14px;font-size:0.75rem;line-height:1.6;color:var(--text-dim)}
+  .info-box code{font-family:'Space Mono',monospace;background:var(--surface2);padding:1px 5px;border-radius:3px;font-size:0.68rem;color:var(--accent)}
+  .info-box h4{font-size:0.7rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚗️</div>
+    <div>
+      <h1>ADM1jl</h1>
+      <span>Anaerobic Digestion Simulator · Oxygen.jl Backend</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="conn-badge checking" id="conn-badge">
+      <div class="conn-dot pulse" id="conn-dot"></div>
+      <span id="conn-text">Connecting…</span>
+    </div>
+  </div>
+</header>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <!-- Simulation -->
+    <div class="section">
+      <div class="section-header" onclick="toggleSec(this)">
+        <div class="section-title"><span class="dot"></span>Simulation</div>
+        <span class="arrow open">▼</span>
+      </div>
+      <div class="section-body open">
+        <div class="pg"><div class="pl"><span class="pn">t_end</span><span class="pu">days</span></div>
+          <div class="rw"><input type="range" id="t_end" min="10" max="300" value="100" oninput="sv('t_end_v',this.value)"><span class="rv" id="t_end_v">100</span></div></div>
+        <div class="pg"><div class="pl"><span class="pn">HRT (τ)</span><span class="pu">days</span></div>
+          <div class="rw"><input type="range" id="HRT" min="5" max="60" value="20" oninput="sv('HRT_v',this.value)"><span class="rv" id="HRT_v">20</span></div></div>
+        <div class="pg"><div class="pl"><span class="pn">Temperature</span><span class="pu">°C</span></div>
+          <div class="rw"><input type="range" id="T_op_c" min="20" max="60" value="35" oninput="sv('T_op_v',this.value);document.getElementById('T_op').value=(+this.value+273.15).toFixed(2)"><span class="rv" id="T_op_v">35</span></div>
+          <input type="hidden" id="T_op" value="308.15"></div>
+        <div class="pg" style="margin-top:10px"><div class="pl"><span class="pn">ODE Algorithm</span></div>
+          <div class="algo-pills">
+            <span class="ap sel-p" onclick="selAlgo(this)">Rodas4</span>
+            <span class="ap" onclick="selAlgo(this)">Tsit5</span>
+            <span class="ap" onclick="selAlgo(this)">Rosenbrock23</span>
+            <span class="ap" onclick="selAlgo(this)">TRBDF2</span>
+          </div>
+        </div>
+        <div class="pg" style="margin-top:8px"><div class="pl"><span class="pn">Reactors</span></div>
+          <select class="sel" id="n_reactors">
+            <option value="1">1 — Single</option>
+            <option value="2">2 — Parallel</option>
+            <option value="3">3 — Parallel</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Influent -->
+    <div class="section">
+      <div class="section-header" onclick="toggleSec(this)">
+        <div class="section-title"><span class="dot b"></span>Influent Concentrations</div>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="section-body">
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">S_su</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_S_su" value="0.01" step="0.001" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">S_aa</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_S_aa" value="0.001" step="0.001" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">S_fa</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_S_fa" value="0.001" step="0.001" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">S_ac</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_S_ac" value="0.001" step="0.001" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">X_c</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_X_c" value="2.0" step="0.1" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">X_pr</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_X_pr" value="20.0" step="0.5" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">X_li</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_X_li" value="5.0" step="0.1" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">X_ch</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="i_X_ch" value="5.0" step="0.1" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">S_IN</span><span class="pu">kmol N/m³</span></div><input type="number" class="pi" id="i_S_IN" value="0.14" step="0.01" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">S_IC</span><span class="pu">kmol C/m³</span></div><input type="number" class="pi" id="i_S_IC" value="0.04" step="0.005" min="0"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Kinetics -->
+    <div class="section">
+      <div class="section-header" onclick="toggleSec(this)">
+        <div class="section-title"><span class="dot a"></span>Kinetic Parameters</div>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="section-body">
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">k_hyd_ch</span><span class="pu">d⁻¹</span></div><input type="number" class="pi" id="p_k_hyd_ch" value="10" step="0.5" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">k_hyd_pr</span><span class="pu">d⁻¹</span></div><input type="number" class="pi" id="p_k_hyd_pr" value="10" step="0.5" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">k_hyd_li</span><span class="pu">d⁻¹</span></div><input type="number" class="pi" id="p_k_hyd_li" value="10" step="0.5" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">k_m_ac</span><span class="pu">kg/kg·d</span></div><input type="number" class="pi" id="p_k_m_ac" value="8" step="0.5" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">K_S_ac</span><span class="pu">kg COD/m³</span></div><input type="number" class="pi" id="p_K_S_ac" value="0.15" step="0.01" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">k_m_h2</span><span class="pu">kg/kg·d</span></div><input type="number" class="pi" id="p_k_m_h2" value="35" step="1" min="0"></div>
+        </div>
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">k_dis</span><span class="pu">d⁻¹</span></div><input type="number" class="pi" id="p_k_dis" value="0.5" step="0.05" min="0"></div>
+          <div class="pg"><div class="pl"><span class="pn">k_dec</span><span class="pu">d⁻¹</span></div><input type="number" class="pi" id="p_k_dec" value="0.02" step="0.005" min="0"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reactor -->
+    <div class="section">
+      <div class="section-header" onclick="toggleSec(this)">
+        <div class="section-title"><span class="dot r"></span>Reactor Config</div>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="section-body">
+        <div class="pr">
+          <div class="pg"><div class="pl"><span class="pn">V_liq</span><span class="pu">m³</span></div><input type="number" class="pi" id="p_V_liq" value="3400" step="100" min="1"></div>
+          <div class="pg"><div class="pl"><span class="pn">V_gas</span><span class="pu">m³</span></div><input type="number" class="pi" id="p_V_gas" value="300" step="10" min="1"></div>
+        </div>
+        <div class="pg"><div class="pl"><span class="pn">k_L_a (gas transfer)</span><span class="pu">d⁻¹</span></div>
+          <div class="rw"><input type="range" id="kLa" min="10" max="500" value="200" oninput="sv('kLa_v',this.value)"><span class="rv" id="kLa_v">200</span></div></div>
+      </div>
+    </div>
+
+    <div id="err-banner" class="error-banner"></div>
+
+    <div class="run-section">
+      <button class="btn-run" id="runBtn" onclick="runSim()">
+        <span>▶</span> Run on Julia Backend
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab(this,'dashboard')">Dashboard</div>
+      <div class="tab" onclick="switchTab(this,'variables')">State Variables</div>
+      <div class="tab" onclick="switchTab(this,'biogas')">Biogas</div>
+      <div class="tab" onclick="switchTab(this,'process')">Process Flow</div>
+      <div class="tab" onclick="switchTab(this,'backend')">Backend</div>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="content active" id="tab-dashboard">
+      <div class="welcome" id="welcome-msg">
+        <div class="welcome-icon">🧪</div>
+        <h2>Julia Backend Required</h2>
+        <p>This GUI connects to a real <strong>Julia + Oxygen.jl</strong> backend running ADM1jl. Start the server, then click <strong>Run on Julia Backend</strong>.</p>
+        <p style="margin-top:4px"><code>julia --project=. server.jl</code></p>
+      </div>
+      <div id="results" style="display:none">
+        <div class="metrics-row">
+          <div class="mc g"><div class="ml">CH₄ Production</div><div class="mv" id="m-ch4">—</div><div class="ms">m³ CH₄/day (SS)</div></div>
+          <div class="mc b"><div class="ml">Biogas Flow</div><div class="mv" id="m-biogas">—</div><div class="ms">m³ gas/day (SS)</div></div>
+          <div class="mc a"><div class="ml">pH (effluent)</div><div class="mv" id="m-ph">—</div><div class="ms">steady-state</div></div>
+          <div class="mc r"><div class="ml">Total VFA</div><div class="mv" id="m-vfa">—</div><div class="ms">kg COD/m³</div></div>
+        </div>
+        <div class="cg">
+          <div class="cc"><div class="ct"><span class="ctd"></span>Methane & CO₂ over Time</div><div class="ch"><canvas id="ch-biogas"></canvas></div></div>
+          <div class="cc"><div class="ct"><span class="ctd b"></span>VFA Dynamics</div><div class="ch"><canvas id="ch-vfa"></canvas></div></div>
+          <div class="cc"><div class="ct"><span class="ctd a"></span>Biomass Concentrations</div><div class="ch"><canvas id="ch-biomass"></canvas></div></div>
+          <div class="cc"><div class="ct"><span class="ctd"></span>pH Trajectory</div><div class="ch"><canvas id="ch-ph"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- State Variables -->
+    <div class="content" id="tab-variables">
+      <div class="cc full" style="animation:none;opacity:1">
+        <div class="ct"><span class="ctd b"></span>State Variables — Steady-State Values</div>
+        <table class="vt">
+          <thead><tr><th>Variable</th><th>Description</th><th>Type</th><th>IC (BSM2)</th><th>Steady State</th><th>Units</th></tr></thead>
+          <tbody id="vars-body"><tr><td colspan="6" style="text-align:center;padding:22px;color:var(--text-muted)">Run simulation to populate</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Biogas -->
+    <div class="content" id="tab-biogas">
+      <div class="cg">
+        <div class="cc full"><div class="ct"><span class="ctd a"></span>Gas Phase over Time</div><div class="ch" style="height:260px"><canvas id="ch-gascomp"></canvas></div></div>
+        <div class="cc"><div class="ct"><span class="ctd"></span>Cumulative CH₄</div><div class="ch"><canvas id="ch-cumch4"></canvas></div></div>
+        <div class="cc"><div class="ct"><span class="ctd b"></span>H₂ Gas Partial Pressure</div><div class="ch"><canvas id="ch-h2gas"></canvas></div></div>
+      </div>
+    </div>
+
+    <!-- Process Flow -->
+    <div class="content" id="tab-process">
+      <div class="pflow">
+        <div class="ct" style="margin-bottom:16px"><span class="ctd"></span>ADM1 Biochemical Pathway</div>
+        <div class="fdiag">
+          <div class="fstep"><div class="fbox fd">Composite<br>X_c</div><div class="flab">Disintegration<br>k_dis</div></div>
+          <div class="farr">→</div>
+          <div class="fstep"><div class="fbox fh">X_ch · X_pr<br>X_li</div><div class="flab">Hydrolysis<br>k_hyd</div></div>
+          <div class="farr">→</div>
+          <div class="fstep"><div class="fbox fa">S_su · S_aa<br>S_fa</div><div class="flab">Acidogenesis<br>Monod</div></div>
+          <div class="farr">→</div>
+          <div class="fstep"><div class="fbox fc">S_ac · S_h2<br>S_va · S_bu</div><div class="flab">Acetogenesis<br>+ H₂ inhib.</div></div>
+          <div class="farr">→</div>
+          <div class="fstep"><div class="fbox fm">CH₄ · CO₂<br>X_ac · X_h2</div><div class="flab">Methanogenesis<br>aceticlastic+H₂</div></div>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cc"><div class="ct"><span class="ctd b"></span>Dissolved Substrates</div><div class="ch"><canvas id="ch-substrates"></canvas></div></div>
+        <div class="cc"><div class="ct"><span class="ctd a"></span>pH Inhibition I_pH</div><div class="ch"><canvas id="ch-inhib"></canvas></div></div>
+      </div>
+    </div>
+
+    <!-- Backend info tab -->
+    <div class="content" id="tab-backend">
+      <div class="info-box">
+        <h4>Julia Backend Setup</h4>
+        This GUI is designed to connect to a real Julia server running <strong>ADM1jl</strong> via <strong>Oxygen.jl</strong>.
+        The backend exposes a REST API that the browser calls directly via <code>fetch()</code>.
+      </div>
+      <div class="info-box">
+        <h4>📁 Project Structure</h4>
+        <code>adm1_project/</code><br>
+        &nbsp;&nbsp;<code>server.jl</code> — Oxygen.jl HTTP server (routes + ADM1jl calls)<br>
+        &nbsp;&nbsp;<code>Project.toml</code> — Julia package manifest<br>
+        &nbsp;&nbsp;<code>public/index.html</code> — This frontend (served as static file)
+      </div>
+      <div class="info-box">
+        <h4>🚀 How to Start</h4>
+        <code>cd adm1_project</code><br>
+        <code>julia --project=. -e 'using Pkg; Pkg.instantiate()'</code><br>
+        <code>julia --project=. server.jl</code><br><br>
+        Then open <code>http://localhost:8080</code> — this page is served by Julia itself.
+      </div>
+      <div class="info-box">
+        <h4>🔌 API Endpoints</h4>
+        <code>GET  /health</code> — Server health + Julia version<br>
+        <code>GET  /parameters</code> — Full default ADM1 parameter set (BSM2)<br>
+        <code>POST /simulate</code> — Run ODE simulation, returns time-series JSON<br><br>
+        The frontend posts parameters and receives full solution arrays back as JSON,
+        then renders everything client-side with Chart.js.
+      </div>
+      <div class="info-box">
+        <h4>⚙️ POST /simulate — Request Schema</h4>
+        <code>{</code><br>
+        &nbsp;&nbsp;<code>"t_end": 100,</code><br>
+        &nbsp;&nbsp;<code>"HRT": 20,</code><br>
+        &nbsp;&nbsp;<code>"solver": "Rodas4",</code><br>
+        &nbsp;&nbsp;<code>"n_reactors": 1,</code><br>
+        &nbsp;&nbsp;<code>"params": { "k_m_ac": 8.0, ... },</code><br>
+        &nbsp;&nbsp;<code>"influent": { "X_pr": 20.0, ... }</code><br>
+        <code>}</code>
+      </div>
+      <div id="health-result" class="info-box" style="display:none">
+        <h4>✅ Backend Response (/health)</h4>
+        <pre id="health-json" style="font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--accent)"></pre>
+      </div>
+    </div>
+
+    <div class="sbar">
+      <div class="si"><div class="sd" id="s-dot"></div><span id="s-text">Ready</span></div>
+      <div class="si">· <span id="s-algo">Rodas4</span></div>
+      <div class="si">· <span id="s-time">—</span></div>
+      <div class="si" style="margin-left:auto">Backend: <span id="s-backend">localhost:8080</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Config ───────────────────────────────────────────────────────────────────
+const BACKEND = 'http://localhost:8080';   // Change if server runs elsewhere
+
+// ─── UI helpers ───────────────────────────────────────────────────────────────
+function sv(id, val) { document.getElementById(id).textContent = val; }
+function gv(id) { return document.getElementById(id).value; }
+function gn(id) { return parseFloat(gv(id)); }
+
+function toggleSec(h) {
+  h.nextElementSibling.classList.toggle('open');
+  h.querySelector('.arrow').classList.toggle('open');
+}
+
+function switchTab(el, id) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+}
+
+function selAlgo(el) {
+  document.querySelectorAll('.ap').forEach(p => p.classList.remove('sel-p'));
+  el.classList.add('sel-p');
+  document.getElementById('s-algo').textContent = el.textContent;
+}
+
+function showError(msg) {
+  const b = document.getElementById('err-banner');
+  b.style.display = 'block';
+  b.textContent = '⚠ ' + msg;
+}
+
+function hideError() {
+  document.getElementById('err-banner').style.display = 'none';
+}
+
+// ─── Chart registry ───────────────────────────────────────────────────────────
+const charts = {};
+function mkChart(id, cfg) {
+  if (charts[id]) { charts[id].destroy(); }
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx, cfg);
+}
+
+const gridC = 'rgba(30,45,69,0.8)';
+const tickC = '#64748b';
+const baseOpts = () => ({
+  responsive: true, maintainAspectRatio: false,
+  interaction: { mode: 'index', intersect: false },
+  plugins: {
+    legend: { labels: { color: tickC, font: { family: 'Space Mono', size: 9 }, boxWidth: 9 } },
+    tooltip: { backgroundColor: '#111827', borderColor: '#1e2d45', borderWidth: 1,
+      titleFont: { family: 'Space Mono' }, bodyFont: { family: 'Space Mono', size: 10 } }
+  },
+  scales: {
+    x: { grid: { color: gridC }, ticks: { color: tickC, font: { family: 'Space Mono', size: 7 }, maxTicksLimit: 7 },
+         title: { display: true, text: 'Time (days)', color: tickC, font: { family: 'Space Mono', size: 8 } } },
+    y: { grid: { color: gridC }, ticks: { color: tickC, font: { family: 'Space Mono', size: 7 } } }
+  }
+});
+
+// ─── Health check ─────────────────────────────────────────────────────────────
+async function checkHealth() {
+  const badge = document.getElementById('conn-badge');
+  const dot   = document.getElementById('conn-dot');
+  const text  = document.getElementById('conn-text');
+  try {
+    const r = await fetch(BACKEND + '/health', { signal: AbortSignal.timeout(3000) });
+    const d = await r.json();
+    badge.className = 'conn-badge connected';
+    dot.className   = 'conn-dot';
+    text.textContent = `Julia ${d.julia} · Connected`;
+
+    // Show in backend tab
+    document.getElementById('health-result').style.display = 'block';
+    document.getElementById('health-json').textContent = JSON.stringify(d, null, 2);
+  } catch {
+    badge.className = 'conn-badge disconnected';
+    dot.className   = 'conn-dot';
+    text.textContent = 'Backend offline';
+  }
+}
+
+// ─── Build request payload ────────────────────────────────────────────────────
+function buildPayload() {
+  const solver = document.querySelector('.ap.sel-p')?.textContent || 'Rodas4';
+  return {
+    t_end:      gn('t_end'),
+    HRT:        gn('HRT'),
+    solver,
+    n_reactors: parseInt(gv('n_reactors')),
+    params: {
+      k_hyd_ch: gn('p_k_hyd_ch'),
+      k_hyd_pr: gn('p_k_hyd_pr'),
+      k_hyd_li: gn('p_k_hyd_li'),
+      k_m_ac:   gn('p_k_m_ac'),
+      K_S_ac:   gn('p_K_S_ac'),
+      k_m_h2:   gn('p_k_m_h2'),
+      k_dis:    gn('p_k_dis'),
+      k_dec_Xac: gn('p_k_dec'),
+      k_dec_Xh2: gn('p_k_dec'),
+      T_op:     gn('T_op'),
+      V_liq:    gn('p_V_liq'),
+      V_gas:    gn('p_V_gas'),
+      k_L_a:    gn('kLa'),
+    },
+    influent: {
+      S_su:  gn('i_S_su'),
+      S_aa:  gn('i_S_aa'),
+      S_fa:  gn('i_S_fa'),
+      S_ac:  gn('i_S_ac'),
+      X_c:   gn('i_X_c'),
+      X_pr:  gn('i_X_pr'),
+      X_li:  gn('i_X_li'),
+      X_ch:  gn('i_X_ch'),
+      S_IN:  gn('i_S_IN'),
+      S_IC:  gn('i_S_IC'),
+    }
+  };
+}
+
+// ─── Main: call Julia backend ─────────────────────────────────────────────────
+async function runSim() {
+  const btn = document.getElementById('runBtn');
+  hideError();
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Solving ODEs in Julia…';
+  document.getElementById('s-dot').className = 'sd green';
+  document.getElementById('s-text').textContent = 'Running…';
+
+  const payload = buildPayload();
+
+  try {
+    const resp = await fetch(BACKEND + '/simulate', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(payload),
+      signal:  AbortSignal.timeout(120_000)
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ error: resp.statusText }));
+      throw new Error(err.error || resp.statusText);
+    }
+
+    const data = await resp.json();
+    renderResults(data);
+    document.getElementById('s-time').textContent = `Elapsed: ${data.elapsed_ms}ms (Julia)`;
+    document.getElementById('s-text').textContent = `Solved ✓ retcode=${data.retcode}`;
+
+  } catch (e) {
+    showError(e.message.includes('Failed to fetch') || e.name === 'TimeoutError'
+      ? 'Cannot reach Julia backend at ' + BACKEND + ' — is server.jl running?'
+      : e.message);
+    document.getElementById('s-text').textContent = 'Error';
+    document.getElementById('s-dot').className = 'sd';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span>▶</span> Run on Julia Backend';
+  }
+}
+
+// ─── Render results from Julia response ───────────────────────────────────────
+function renderResults(data) {
+  document.getElementById('welcome-msg').style.display = 'none';
+  document.getElementById('results').style.display = 'block';
+
+  const t   = data.t;
+  const lbs = t.map(v => v.toFixed(1));
+  const ss  = data.steady_state;
+  const C   = { g:'#00d4aa', b:'#3b82f6', a:'#f59e0b', r:'#ef4444', p:'#a78bfa', pk:'#f472b6' };
+
+  // Metrics
+  document.getElementById('m-ch4').textContent   = ss.q_ch4_ss.toFixed(0);
+  document.getElementById('m-biogas').textContent = ss.q_biogas_ss.toFixed(0);
+  document.getElementById('m-ph').textContent     = ss.pH_ss.toFixed(2);
+  document.getElementById('m-vfa').textContent    = ss.vfa_ss.toFixed(3);
+
+  const st = data.states;
+
+  // ── Dashboard charts
+  mkChart('ch-biogas', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'q_CH₄ (m³/d)', data:data.q_ch4, borderColor:C.g, backgroundColor:'rgba(0,212,170,0.07)', borderWidth:1.5, pointRadius:0, tension:0.4, fill:true },
+    { label:'q_CO₂ (m³/d)', data:data.q_co2, borderColor:C.b, backgroundColor:'rgba(59,130,246,0.05)', borderWidth:1.5, pointRadius:0, tension:0.4, fill:true }
+  ]}, options:baseOpts() });
+
+  mkChart('ch-vfa', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'S_ac', data:st['S_ac'],  borderColor:C.a,  borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'S_va', data:st['S_va'],  borderColor:C.p,  borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'S_bu', data:st['S_bu'],  borderColor:C.pk, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'S_pro',data:st['S_pro'], borderColor:C.r,  borderWidth:1.5, pointRadius:0, tension:0.4 }
+  ]}, options:baseOpts() });
+
+  mkChart('ch-biomass', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'X_ac', data:st['X_ac'], borderColor:C.g, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'X_h2', data:st['X_h2'], borderColor:C.b, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'X_su', data:st['X_su'], borderColor:C.a, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'X_aa', data:st['X_aa'], borderColor:C.p, borderWidth:1.5, pointRadius:0, tension:0.4 },
+  ]}, options:baseOpts() });
+
+  const phOpts = { ...baseOpts(), scales:{ ...baseOpts().scales,
+    y:{ ...baseOpts().scales.y, min:5.5, max:8.5 }}};
+  mkChart('ch-ph', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'pH', data:data.pH, borderColor:C.a, backgroundColor:'rgba(245,158,11,0.06)', borderWidth:2, pointRadius:0, tension:0.4, fill:true }
+  ]}, options:phOpts });
+
+  // ── Biogas tab
+  mkChart('ch-gascomp', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'S_gas_CH₄ (bar)', data:st['S_gas_ch4'], borderColor:C.g, backgroundColor:'rgba(0,212,170,0.08)', borderWidth:1.5, pointRadius:0, tension:0.4, fill:true },
+    { label:'S_gas_CO₂ (bar)', data:st['S_gas_co2'], borderColor:C.b, backgroundColor:'rgba(59,130,246,0.05)', borderWidth:1.5, pointRadius:0, tension:0.4, fill:true }
+  ]}, options:baseOpts() });
+
+  mkChart('ch-cumch4', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'Cum. CH₄ (m³)', data:data.cum_ch4, borderColor:C.g, backgroundColor:'rgba(0,212,170,0.07)', borderWidth:2, pointRadius:0, tension:0.3, fill:true }
+  ]}, options:baseOpts() });
+
+  mkChart('ch-h2gas', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'S_gas_H₂ (bar)', data:st['S_gas_h2'], borderColor:C.p, borderWidth:1.5, pointRadius:0, tension:0.4 }
+  ]}, options:baseOpts() });
+
+  // ── Process tab
+  mkChart('ch-substrates', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'S_su', data:st['S_su'], borderColor:C.b, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'S_aa', data:st['S_aa'], borderColor:C.a, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'S_fa', data:st['S_fa'], borderColor:C.p, borderWidth:1.5, pointRadius:0, tension:0.4 },
+    { label:'S_ch4',data:st['S_ch4'],borderColor:C.g, borderWidth:1.5, pointRadius:0, tension:0.4 },
+  ]}, options:baseOpts() });
+
+  const maxPH = 7.0, minPH = 6.0;
+  const Iph = data.pH.map(p => p >= maxPH ? 1 : p <= minPH ? 0 : (p-minPH)/(maxPH-minPH));
+  mkChart('ch-inhib', { type:'line', data:{ labels:lbs, datasets:[
+    { label:'I_pH (acetogens)', data:Iph, borderColor:C.r, backgroundColor:'rgba(239,68,68,0.07)', borderWidth:1.5, pointRadius:0, tension:0.4, fill:true }
+  ]}, options:{ ...baseOpts(), scales:{ ...baseOpts().scales, y:{ ...baseOpts().scales.y, min:0, max:1 }}}});
+
+  // ── State variables table
+  const ic_bsm2 = {
+    S_su:0.0124,S_aa:0.0055,S_fa:0.1074,S_va:0.0123,S_bu:0.0140,S_pro:0.0176,
+    S_ac:0.0893,S_h2:'2.5e-7',S_ch4:0.0555,S_IC:0.0951,S_IN:0.0945,S_I:0.1309,
+    X_c:0.1087,X_ch:0.0205,X_pr:0.0842,X_li:0.0436,X_su:0.3122,X_aa:0.9311,
+    X_fa:0.3384,X_c4:0.3258,X_pro:0.1011,X_ac:0.6772,X_h2:0.2848,X_I:17.3238,
+    S_cation:0.04,S_anion:0.02,S_gas_h2:'1.1e-5',S_gas_ch4:0.65,S_gas_co2:0.35
+  };
+  const typeMap = n => n.startsWith('X') ? 'X' : n.startsWith('S_gas') ? 'gas' : 'S';
+  const typeClass = t => t==='X' ? 'tx' : t==='gas' ? 'tg' : 'ts';
+
+  const tbody = document.getElementById('vars-body');
+  tbody.innerHTML = data.state_names.map((name,i) => {
+    const arr = st[name];
+    const ss_val = arr ? arr.slice(-1)[0].toExponential(3) : '—';
+    const tp = typeMap(name);
+    const ic = ic_bsm2[name] ?? '—';
+    return `<tr>
+      <td><strong style="color:var(--text)">${name}</strong></td>
+      <td>${data.state_descriptions[i]}</td>
+      <td><span class="vtg ${typeClass(tp)}">${tp.toUpperCase()}</span></td>
+      <td style="color:var(--text-muted)">${ic}</td>
+      <td class="vg">${ss_val}</td>
+      <td style="color:var(--text-muted)">${data.state_units[i]}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+checkHealth();
+setInterval(checkHealth, 10000);   // Re-check every 10s
+</script>
+</body>
+</html>
